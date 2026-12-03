@@ -154,11 +154,7 @@ impl CollapsibleMarginSet {
 
     /// Create a set from a single margin
     pub fn from_margin(margin: f32) -> Self {
-        if margin >= 0.0 {
-            Self { positive: margin, negative: 0.0 }
-        } else {
-            Self { positive: 0.0, negative: margin }
-        }
+        if margin >= 0.0 { Self { positive: margin, negative: 0.0 } } else { Self { positive: 0.0, negative: margin } }
     }
 
     /// Collapse a single margin with this set
@@ -423,11 +419,7 @@ impl Baselines {
     /// The last baseline (if `last`) or first baseline of the node, if any
     #[inline]
     pub fn get(self, last: bool) -> Option<f32> {
-        if last {
-            self.last()
-        } else {
-            self.first()
-        }
+        if last { self.last() } else { self.first() }
     }
 
     /// The last baseline of the node, if any
@@ -471,11 +463,7 @@ impl Baselines {
     /// Decode a baseline encoded by [`Self::encode`]
     #[inline]
     fn decode(baseline: f32) -> Option<f32> {
-        if baseline.is_nan() {
-            None
-        } else {
-            Some(baseline)
-        }
+        if baseline.is_nan() { None } else { Some(baseline) }
     }
 }
 
