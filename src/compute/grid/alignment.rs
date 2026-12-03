@@ -18,9 +18,9 @@ use crate::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 
 #[cfg(feature = "content_size")]
 use crate::compute::common::scrollable_overflow::{
-    compute_scrollable_overflow_contribution, ScrollableOverflowContainer,
+    ScrollableOverflowContainer, compute_scrollable_overflow_contribution,
 };
-use crate::compute::common::sizing_keyword::{resolve_sizing_keyword, SizingKeywordResolution};
+use crate::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::{AbsoluteAxis, BoxSizing, Direction, LayoutGridContainer};
 
 /// Align the grid tracks within the grid according to the align-content (rows) or
@@ -303,6 +303,9 @@ pub(super) fn align_and_position_item(
     // Reapply aspect ratio after stretch and absolute position width adjustments
     let Size { width, height } = Size { width, height: inherent_size.height }.maybe_apply_aspect_ratio(aspect_ratio);
 
+    // A height measured from the item's contents is not definite, so percentages within the item
+    // must not resolve against it.
+    let mut height_is_definite = true;
     let height = height.or_else(|| {
         if position.is_out_of_flow() {
             if let (Some(top), Some(bottom)) = (inset_vertical.start, inset_vertical.end) {
@@ -314,6 +317,7 @@ pub(super) fn align_and_position_item(
             return Some(match resolution {
                 SizingKeywordResolution::Exact(height) => height,
                 SizingKeywordResolution::Measure(available_height) => {
+                    height_is_definite = false;
                     keyword_measured_size.height.unwrap_or_else(|| {
                         tree.measure_child_size(
                             node,
@@ -376,11 +380,12 @@ pub(super) fn align_and_position_item(
             sizing_mode: SizingMode::InherentSize,
             axis: RequestedAxis::Both,
             known_dimensions: size,
-            known_dimensions_are_definite: Size { width: true, height: true },
+            known_dimensions_are_definite: Size { width: true, height: height_is_definite },
             parent_size: containing_block_size.map(Option::Some),
             available_space: grid_area_minus_item_margins_size.map(AvailableSpace::Definite),
             vertical_margins_are_collapsible: Line::FALSE,
             requested_baselines,
+            content_offset_y: 0.0,
         },
     );
 

@@ -15,13 +15,13 @@ use crate::tree::{
     AxisStaticPosition, Layout, LayoutContainingBlock, LayoutInput, LayoutOutput, LayoutPartialTreeExt, NodeId,
     OofCandidate, OofCandidates, OofPositioningArea, RequestedAxis, RequestedBaselines, RunMode, SizingMode,
 };
-use crate::util::sys::{f32_max, Vec};
+use crate::util::sys::{Vec, f32_max};
 use crate::util::{MaybeMath, MaybeResolve, ResolveOrZero};
 use crate::{AxisStaticEdge, BoxSizing, Direction};
 
 #[cfg(feature = "content_size")]
 use super::common::scrollable_overflow::{
-    compute_scrollable_overflow_contribution, finalize_scrollable_overflow, ScrollableOverflowContainer,
+    ScrollableOverflowContainer, compute_scrollable_overflow_contribution, finalize_scrollable_overflow,
 };
 use super::common::sizing_keyword::resolve_absolute_sizing_keywords;
 
@@ -151,20 +151,12 @@ struct OofAxis {
 impl OofAxis {
     /// The physical edge corresponding to the logical start edge of the containing block
     fn start_edge(&self) -> AxisStaticEdge {
-        if self.reversed {
-            AxisStaticEdge::End
-        } else {
-            AxisStaticEdge::Start
-        }
+        if self.reversed { AxisStaticEdge::End } else { AxisStaticEdge::Start }
     }
 
     /// The physical edge corresponding to the logical end edge of the containing block
     fn end_edge(&self) -> AxisStaticEdge {
-        if self.reversed {
-            AxisStaticEdge::Start
-        } else {
-            AxisStaticEdge::End
-        }
+        if self.reversed { AxisStaticEdge::Start } else { AxisStaticEdge::End }
     }
 
     /// The inset-modified containing block (IMCB) in this axis
@@ -642,8 +634,8 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
     // Resolve any sizing keywords (min-content, max-content, fit-content, fit-content(...),
     // stretch) in the size styles. An explicitly sized axis takes precedence over the
     // automatic size below.
-    if size_style.width.is_sizing_keyword() || size_style.height.is_sizing_keyword() {
-        resolve_absolute_sizing_keywords(
+    let keyword_height_is_measured = if size_style.width.is_sizing_keyword() || size_style.height.is_sizing_keyword() {
+        let keywords_output = resolve_absolute_sizing_keywords(
             tree,
             candidate.node,
             &mut known_dimensions,
@@ -654,7 +646,10 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
             SizingMode::ContentSize,
         );
         known_dimensions = known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
-    }
+        keywords_output.height_is_measured
+    } else {
+        false
+    };
 
     // Resolve automatic sizes <https://www.w3.org/TR/css-position-3/#abspos-auto-size>
     //
@@ -691,6 +686,11 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
         }
     }
 
+    // A height that is measured from the box's content (rather than coming from its styles, its
+    // containing block, or an aspect ratio) is not definite: percentage heights of the box's
+    // children do not resolve against it.
+    let height_is_definite = known_dimensions.height.is_some() && !keyword_height_is_measured;
+
     let final_size = match (known_dimensions.width, known_dimensions.height) {
         (Some(width), Some(height)) => Size { width, height },
         _ => {
@@ -709,17 +709,22 @@ pub(crate) fn layout_oof_box<Tree: LayoutContainingBlock>(
 
     let layout_input = LayoutInput {
         known_dimensions: final_size.map(Some),
-        known_dimensions_are_definite: Size { width: true, height: true },
+        known_dimensions_are_definite: Size { width: true, height: height_is_definite },
         parent_size: area_size.map(Some),
         available_space,
         sizing_mode: SizingMode::ContentSize,
         axis: RequestedAxis::Both,
         run_mode: RunMode::PerformLayout,
         vertical_margins_are_collapsible: Line::FALSE,
+        content_offset_y: 0.0,
         requested_baselines: RequestedBaselines::NONE,
     };
     before_layout(tree, &layout_input);
     let mut layout_output = tree.compute_child_layout(candidate.node, layout_input);
+
+    // A table is never smaller than its content, so its insets and specified size only give a
+    // minimum: the box is positioned using the size the table algorithm settled on
+    let final_size = if is_table { final_size.f32_max(layout_output.size) } else { final_size };
 
     // Resolve auto margins <https://www.w3.org/TR/css-position-3/#abspos-margins>
     let horizontal_margin = horizontal.resolve_margins(final_size.width);
