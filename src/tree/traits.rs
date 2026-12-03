@@ -136,6 +136,7 @@ use crate::style::{AvailableSpace, CoreStyle, OofItemStyle};
 use crate::style::{FlexboxContainerStyle, FlexboxItemStyle};
 #[cfg(feature = "grid")]
 use crate::style::{GridContainerStyle, GridItemStyle};
+use crate::tree::RequestedBaselines;
 #[cfg(feature = "block_layout")]
 use crate::{BlockContainerStyle, BlockContext, BlockItemStyle};
 #[cfg(feature = "table_layout")]
@@ -440,6 +441,7 @@ pub(crate) trait LayoutPartialTreeExt: LayoutPartialTree {
                 run_mode: RunMode::ComputeSize,
                 vertical_margins_are_collapsible,
                 content_offset_y: 0.0,
+                requested_baselines: RequestedBaselines::NONE,
             },
         )
         .size
@@ -470,6 +472,7 @@ pub(crate) trait LayoutPartialTreeExt: LayoutPartialTree {
                 run_mode: RunMode::ComputeSize,
                 vertical_margins_are_collapsible,
                 content_offset_y: 0.0,
+                requested_baselines: RequestedBaselines::NONE,
             },
         )
         .size
@@ -498,6 +501,7 @@ pub(crate) trait LayoutPartialTreeExt: LayoutPartialTree {
                 run_mode: RunMode::PerformLayout,
                 vertical_margins_are_collapsible,
                 content_offset_y: 0.0,
+                requested_baselines: RequestedBaselines::NONE,
             },
         )
     }

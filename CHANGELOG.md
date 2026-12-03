@@ -39,10 +39,14 @@ Most users will never need to interact this directly, but it affects consumers w
 
 - BREAKING: `CacheTree::cache_get` and `Cache::get` take `&self` rather than `&mut self`, with the measure cache's eviction clock stored in an `AtomicU16`. `Cache` no longer implements `Serialize` with the `serde` feature (#1409, #1410).
 - Upgrade `cssparser` to 0.38 (used by the `parse` feature). Parse error messages no longer name the offending token (#1414).
+- `Baselines` now stores each baseline as a private `f32` (NaN for none) and exposes them through `Baselines::first()`/`Baselines::last()`; construct it with `Baselines::new`/`Baselines::from_first`/`Baselines::NONE`. `LayoutOutput` shrinks from 88 to 80 bytes.
+- `LayoutInput` gained a `requested_baselines: RequestedBaselines` field (`NONE`, `FIRST`, `LAST`, `BOTH`). A request (in either `RunMode`) must set the flags for the baselines it will read from the output; baselines that were not requested are not computed, so trees without baseline alignment or inline-level boxes do no baseline work. Block, Flexbox and Grid now compute first *and* last baselines, following the current spec rules (baseline-sharing group, then the first/last item with a baseline, then synthesised from the startmost/endmost item).
+- The cache records which baselines each entry (measurement or final layout) holds, and measurement entries store the baselines alongside the size, so a lookup that requests baselines only hits an entry that has them. `Cache` grows from 408 to 472 bytes.
 
 ### Performance
 
 - `TaffyTree` uses FxHash for node context lookups when `std` is enabled (#1402).
+- Grid measures baseline-aligned items for its baseline shims with `ComputeSize` (requesting the first baseline) instead of `PerformLayout`.
 
 ### Fixed
 
