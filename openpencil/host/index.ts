@@ -469,8 +469,22 @@ function collect(node: LayoutNode, parent: number): void {
   for (const child of node.children) collect(child, index)
 }
 
+/** The children each grid of the tree places, in order. */
+function gridChildren(): Map<LayoutNode, LayoutNode[]> {
+  const inFlow = new Map<LayoutNode, LayoutNode[]>()
+  for (const node of order)
+    if (node.style.display === 'grid')
+      inFlow.set(
+        node,
+        node.children.filter(
+          ({ style }) => style.display !== 'none' && style.position !== 'absolute'
+        )
+      )
+  return inFlow
+}
+
 /** Sets the `grid` of every node the last call laid out as a grid, from `write_grid` in `src/lib.rs`. */
-function readGrids(): void {
+function readGrids(inFlow: ReadonlyMap<LayoutNode, readonly LayoutNode[]>): void {
   const values = new Float32Array(wasm.memory.buffer, wasm.grids(), wasm.grids_len())
   let at = 0
   const next = (): number => values[at++]
@@ -495,9 +509,7 @@ function readGrids(): void {
     const rows = readTracks(rowCounts)
     const columns = readTracks(columnCounts)
     // Taffy lists the items in the order of their nodes, without naming them.
-    const placed = node.children.filter(
-      ({ style }) => style.display !== 'none' && style.position !== 'absolute'
-    )
+    const placed = inFlow.get(node) ?? []
     if (placed.length !== itemCount)
       throw new Error(`Taffy placed ${itemCount} grid items of ${placed.length}`)
     const items = placed.map((child) => ({
@@ -534,6 +546,9 @@ export function computeLayout(
   for (let i = 0; i < count; i++) writeRecord(records, i * F.STRIDE, order[i], parents[i], tracks)
   const tracksPtr = reserve(trackBuffer, tracks.length)
   if (tracks.length > 0) new Float32Array(wasm.memory.buffer, tracksPtr, tracks.length).set(tracks)
+
+  // Read with the records, since a measure function can change the tree.
+  const inFlow = report.grids ? gridChildren() : undefined
 
   measuring = order
   measureError = undefined
@@ -574,5 +589,5 @@ export function computeLayout(
     }
     order[i].grid = null
   }
-  if (report.grids) readGrids()
+  if (inFlow) readGrids(inFlow)
 }

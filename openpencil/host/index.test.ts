@@ -142,6 +142,20 @@ describe('computeLayout', () => {
     expect(root.grid!.items[0]).toMatchObject({ columnStart: 1, columnEnd: 2 })
   })
 
+  test('names the items it placed, whatever measuring does to the tree', () => {
+    const root = new LayoutNode({ display: 'grid', gridTemplateColumns: [40, 40] })
+    const text = new LayoutNode()
+    const other = new LayoutNode({ height: 10 })
+    text.measure = () => {
+      root.children.reverse()
+      return { width: 10, height: 10 }
+    }
+    root.append(text)
+    root.append(other)
+    computeLayout(root, {}, { grids: true })
+    expect(root.grid!.items.map(({ node }) => node)).toEqual([text, other])
+  })
+
   test('reports nested grids, and none unless asked', () => {
     const root = new LayoutNode({ width: 100 })
     const grid = new LayoutNode({ display: 'grid', gridTemplateColumns: [40, 40] })
