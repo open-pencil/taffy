@@ -1,11 +1,11 @@
 use roxmltree::Document;
 use std::{fmt::Debug, io::Write, path::PathBuf, str::FromStr};
 use taffy::{
-    prelude::TaffyZero as _, AlignContent, AlignItems, AlignSelf, AvailableSpace, CheapCloneStr, Dimension,
-    GridAutoTracks, GridTemplateComponent, GridTemplateTracks, JustifyContent, JustifyItems, LengthPercentage,
-    LengthPercentageAuto, Line, NodeId, Point, PrintTree, Rect, Size, TaffyTree,
+    AlignContent, AlignItems, AlignSelf, AvailableSpace, CheapCloneStr, Dimension, GridAutoTracks,
+    GridTemplateComponent, GridTemplateTracks, JustifyContent, JustifyItems, LengthPercentage, LengthPercentageAuto,
+    Line, NodeId, Point, PrintTree, Rect, Size, TaffyTree, prelude::TaffyZero as _,
 };
-use taffy_test_helpers::{test_measure_function, TestNodeContext};
+use taffy_test_helpers::{TestNodeContext, test_measure_function};
 
 #[path = "./xml/mod.rs"]
 mod xml;
@@ -428,6 +428,15 @@ fn build_style<S: CheapCloneStr>(xnode: roxmltree::Node) -> taffy::Style<S> {
         justify_content: parse_or(xnode.attribute("justify-content"), JustifyContent::NORMAL),
 
         text_align: parse_or_default(xnode.attribute("text-align")),
+        table_layout: parse_or_default(xnode.attribute("table-layout")),
+        border_spacing: Size {
+            width: parse_or(xnode.attribute("border-spacing-x"), LengthPercentage::ZERO),
+            height: parse_or(xnode.attribute("border-spacing-y"), LengthPercentage::ZERO),
+        },
+        colspan: parse_or(xnode.attribute("colspan"), 1),
+        rowspan: parse_or(xnode.attribute("rowspan"), 1),
+        visibility: parse_or_default(xnode.attribute("visibility")),
+        caption_side: parse_or_default(xnode.attribute("caption-side")),
         flex_direction: parse_or_default(xnode.attribute("flex-direction")),
         flex_wrap: parse_or_default(xnode.attribute("flex-wrap")),
         #[cfg(feature = "flexbox_balance")]

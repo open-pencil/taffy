@@ -154,11 +154,7 @@ impl CollapsibleMarginSet {
 
     /// Create a set from a single margin
     pub fn from_margin(margin: f32) -> Self {
-        if margin >= 0.0 {
-            Self { positive: margin, negative: 0.0 }
-        } else {
-            Self { positive: 0.0, negative: margin }
-        }
+        if margin >= 0.0 { Self { positive: margin, negative: 0.0 } } else { Self { positive: 0.0, negative: margin } }
     }
 
     /// Collapse a single margin with this set
@@ -336,6 +332,10 @@ pub struct LayoutInput {
     pub available_space: Size<AvailableSpace>,
     /// Specific to CSS Block layout. Used for correctly computing margin collapsing. You probably want to set this to `Line::FALSE`.
     pub vertical_margins_are_collapsible: Line<bool>,
+    /// Offset applied to the block-start edge of the node's content box, shifting its in-flow
+    /// content downwards. Used by table layout to implement cell baseline alignment. Only
+    /// meaningful when the node's height is known. You probably want to set this to `0.0`.
+    pub content_offset_y: f32,
     /// Which of the node's baselines will be read from its [`LayoutOutput`]. Baselines that were not
     /// requested are not computed and never present in the output, whatever the [`RunMode`].
     pub requested_baselines: RequestedBaselines,
@@ -354,6 +354,7 @@ impl LayoutInput {
         sizing_mode: SizingMode::InherentSize,
         axis: RequestedAxis::Both,
         vertical_margins_are_collapsible: Line::FALSE,
+        content_offset_y: 0.0,
         requested_baselines: RequestedBaselines::NONE,
     };
 
@@ -373,6 +374,7 @@ impl LayoutInput {
             parent_size: self.parent_size.transpose(),
             available_space: self.available_space.transpose(),
             vertical_margins_are_collapsible: Line::FALSE,
+            content_offset_y: 0.0,
             requested_baselines: RequestedBaselines::NONE,
         }
     }
@@ -417,11 +419,7 @@ impl Baselines {
     /// The last baseline (if `last`) or first baseline of the node, if any
     #[inline]
     pub fn get(self, last: bool) -> Option<f32> {
-        if last {
-            self.last()
-        } else {
-            self.first()
-        }
+        if last { self.last() } else { self.first() }
     }
 
     /// The last baseline of the node, if any
@@ -465,11 +463,7 @@ impl Baselines {
     /// Decode a baseline encoded by [`Self::encode`]
     #[inline]
     fn decode(baseline: f32) -> Option<f32> {
-        if baseline.is_nan() {
-            None
-        } else {
-            Some(baseline)
-        }
+        if baseline.is_nan() { None } else { Some(baseline) }
     }
 }
 

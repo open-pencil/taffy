@@ -22,11 +22,7 @@ pub(crate) fn child_last_baseline(last_baseline: Option<f32>, height: f32, overf
 /// Apply the scroll-container rule to a child's reported baseline
 #[inline]
 fn child_baseline(baseline: Option<f32>, height: f32, overflow_y: Overflow) -> Option<f32> {
-    if overflow_y.is_scroll_container() {
-        Some(baseline.unwrap_or(height).min(height).max(0.0))
-    } else {
-        baseline
-    }
+    if overflow_y.is_scroll_container() { Some(baseline.unwrap_or(height).min(height).max(0.0)) } else { baseline }
 }
 
 /// Resolve the `safe`/`unsafe` overflow-position fallback for a self-level alignment value
