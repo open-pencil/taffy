@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use taffy::prelude::*;
 use taffy::style::Direction;
-use taffy::style_helpers::{line, span};
+use taffy::style_helpers::{flex, line, span};
 use taffy::tree::Baselines;
 use taffy::{DetailedGridInfo, DetailedGridTracksInfo, DetailedLayoutInfo, Overflow, Point};
 
@@ -176,6 +176,7 @@ fn tracks(all: &[f32], r: &[f32], at: usize) -> Vec<GridTemplateComponent<String
                 3 => fr(value),
                 4 => min_content(),
                 5 => max_content(),
+                6 => flex(value),
                 _ => auto(),
             }
         })

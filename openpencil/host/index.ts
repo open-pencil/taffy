@@ -28,10 +28,12 @@ export type AlignContent =
   | 'start'
   | 'end'
 
+/** A track's size; `minmax(0, 1fr)` is a share that content never widens, as it does `1fr`. */
 export type GridTrack =
   | number
   | `${number}%`
   | `${number}fr`
+  | `minmax(0, ${number}fr)`
   | 'auto'
   | 'min-content'
   | 'max-content'
@@ -241,6 +243,7 @@ const TRACK_PERCENT = 2
 const TRACK_FR = 3
 const TRACK_MIN_CONTENT = 4
 const TRACK_MAX_CONTENT = 5
+const TRACK_FLEX = 6
 const SPACE_DEFINITE = 0
 const SPACE_MIN_CONTENT = 1
 
@@ -347,11 +350,15 @@ function writeLength(record: Float32Array, at: number, value: Length | undefined
   }
 }
 
+const SHARE_PREFIX = 'minmax(0, '
+
 function writeTrack(tracks: number[], track: GridTrack): void {
   if (typeof track === 'number') tracks.push(TRACK_LENGTH, track)
   else if (track === 'auto') tracks.push(TRACK_AUTO, 0)
   else if (track === 'min-content') tracks.push(TRACK_MIN_CONTENT, 0)
   else if (track === 'max-content') tracks.push(TRACK_MAX_CONTENT, 0)
+  else if (track.startsWith(SHARE_PREFIX))
+    tracks.push(TRACK_FLEX, Number.parseFloat(track.slice(SHARE_PREFIX.length)))
   else if (track.endsWith('fr')) tracks.push(TRACK_FR, Number.parseFloat(track))
   else tracks.push(TRACK_PERCENT, Number.parseFloat(track) / 100)
 }

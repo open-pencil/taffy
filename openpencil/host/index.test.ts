@@ -130,6 +130,7 @@ describe('computeLayout', () => {
     }
     expect(grid(['1fr', '1fr'], 220)).toEqual([220, 80])
     expect(grid(['0.25fr', '0.25fr'], 10)).toEqual([75, 75])
+    expect(grid(['minmax(0, 1fr)', 'minmax(0, 2fr)'], 220)).toEqual([100, 200])
   })
 
   test('counts lines from the first implicit track', () => {
