@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 // The built release, as packages load it: taffy.js with taffy.wasm beside it (bun build.ts).
-import { computeLayout, LayoutNode } from '../out/taffy.js'
+import { computeLayout, LayoutNode, type GridTrack } from '../out/taffy.js'
 
 const box = (node: LayoutNode) => node.layout
 
@@ -77,6 +77,85 @@ describe('computeLayout', () => {
     computeLayout(root)
     expect(box(spanning)).toEqual({ left: 0, top: 0, width: 300, height: 50 })
     expect(box(last)).toEqual({ left: 120, top: 50, width: 180, height: 50 })
+  })
+
+  test('reports the tracks of a grid and where it placed each item', () => {
+    const root = new LayoutNode({
+      display: 'grid',
+      width: 300,
+      height: 200,
+      padding: { left: 10, top: 5 },
+      columnGap: 20,
+      gridTemplateColumns: [100, '1fr'],
+      gridTemplateRows: [50]
+    })
+    // Items placed out of order, with children between them that Taffy leaves out of the grid.
+    const last = new LayoutNode({ gridColumn: { start: 2 }, gridRow: { start: 2 }, height: 30 })
+    const hidden = new LayoutNode({ display: 'none' })
+    const wide = new LayoutNode({ gridColumn: { span: 2 } })
+    const absolute = new LayoutNode({ position: 'absolute' })
+    const next = new LayoutNode({ height: 10 })
+    for (const child of [last, hidden, wide, absolute, next]) root.append(child)
+    computeLayout(root, {}, { grids: true })
+    const { rows, columns, items } = root.grid!
+    expect(columns).toEqual({
+      negativeImplicitTracks: 0,
+      explicitTracks: 2,
+      positiveImplicitTracks: 0,
+      positions: [
+        { start: 10, end: 110 },
+        { start: 130, end: 300 }
+      ]
+    })
+    expect(rows).toMatchObject({ explicitTracks: 1, positiveImplicitTracks: 1 })
+    expect(rows.positions[0]).toEqual({ start: 5, end: 55 })
+    expect(items.map(({ node }) => node)).toEqual([last, wide, next])
+    expect(items.map(({ node: _, ...lines }) => Object.values(lines))).toEqual([
+      [2, 3, 2, 3],
+      [1, 2, 1, 3],
+      [2, 3, 1, 2]
+    ])
+    // Each item's lines name the tracks its box fills.
+    for (const { node, columnStart } of items)
+      expect(node.layout.left).toBe(columns.positions[columnStart - 1].start)
+  })
+
+  test('sizes tracks as it lays them out: by content, and shares below one', () => {
+    const grid = (tracks: GridTrack[], width: number) => {
+      const root = new LayoutNode({ display: 'grid', width: 300, gridTemplateColumns: tracks })
+      for (const _ of tracks) root.append(new LayoutNode({ height: 10 }))
+      root.children[0].style.width = width
+      computeLayout(root, {}, { grids: true })
+      return root.grid!.columns.positions.map(({ start, end }) => end - start)
+    }
+    expect(grid(['1fr', '1fr'], 220)).toEqual([220, 80])
+    expect(grid(['0.25fr', '0.25fr'], 10)).toEqual([75, 75])
+  })
+
+  test('counts lines from the first implicit track', () => {
+    const root = new LayoutNode({ display: 'grid', gridTemplateColumns: [50] })
+    const before = new LayoutNode({ gridColumn: { start: -3 }, width: 20, height: 10 })
+    root.append(before)
+    computeLayout(root, {}, { grids: true })
+    expect(root.grid!.columns).toMatchObject({ negativeImplicitTracks: 1, explicitTracks: 1 })
+    expect(root.grid!.items[0]).toMatchObject({ columnStart: 1, columnEnd: 2 })
+  })
+
+  test('reports nested grids, and none unless asked', () => {
+    const root = new LayoutNode({ width: 100 })
+    const grid = new LayoutNode({ display: 'grid', gridTemplateColumns: [40, 40] })
+    const inner = new LayoutNode({ display: 'grid', gridTemplateColumns: [15] })
+    const empty = new LayoutNode({ display: 'grid', gridTemplateColumns: [15] })
+    inner.append(new LayoutNode())
+    for (const child of [inner, empty]) grid.append(child)
+    root.append(grid)
+    computeLayout(root, {}, { grids: true })
+    expect(root.grid).toBeNull()
+    expect(grid.grid?.columns.positions).toHaveLength(2)
+    expect(inner.grid?.columns.positions).toEqual([{ start: 0, end: 15 }])
+    expect(empty.grid).toBeNull()
+    computeLayout(root)
+    expect(grid.grid).toBeNull()
   })
 
   test('measures leaves with what layout knows and the space available', () => {

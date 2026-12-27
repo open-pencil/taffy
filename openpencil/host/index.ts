@@ -107,6 +107,40 @@ export interface Box {
   height: number
 }
 
+/** Where a track starts and ends, from the left or top of its grid's border box. */
+export interface GridTrackPosition {
+  start: number
+  end: number
+}
+
+/** The tracks of one axis of a grid, those it was given and the implicit ones its items added. */
+export interface GridTracks {
+  /** Implicit tracks before the explicit ones. */
+  negativeImplicitTracks: number
+  explicitTracks: number
+  /** Implicit tracks after the explicit ones. */
+  positiveImplicitTracks: number
+  /** Every track, implicit ones included, in order. */
+  positions: GridTrackPosition[]
+}
+
+/** The lines an item sits between, counted from 1 at the first track, implicit or not. */
+export interface GridItem {
+  node: LayoutNode
+  rowStart: number
+  rowEnd: number
+  columnStart: number
+  columnEnd: number
+}
+
+/** The tracks a grid was laid out with, and where it placed its items. */
+export interface GridInfo {
+  rows: GridTracks
+  columns: GridTracks
+  /** The children in the grid's flow, in order: not those that are absolute or display none. */
+  items: GridItem[]
+}
+
 export class LayoutNode {
   readonly children: LayoutNode[] = []
   /** Measures the node while it has no children. */
@@ -119,6 +153,12 @@ export class LayoutNode {
   baseline: number | null = null
   /** The box from the last `computeLayout` of a tree this node is in. */
   layout: Box = { left: 0, top: 0, width: 0, height: 0 }
+  /**
+   * The grid from the last `computeLayout` of a tree this node is in, when that call asked for
+   * grids. Null for a node that is not a grid, and for a grid without children, which Taffy sizes
+   * as a leaf.
+   */
+  grid: GridInfo | null = null
 
   constructor(public style: Style = {}) {}
 
@@ -217,8 +257,11 @@ interface Exports {
     tracks: number,
     trackCount: number,
     availableWidth: number,
-    availableHeight: number
+    availableHeight: number,
+    reportGrids: number
   ): number
+  grids(): number
+  grids_len(): number
 }
 
 /** The nodes of the tree being laid out, by record index, for `measure` calls back from Taffy. */
@@ -419,13 +462,56 @@ function collect(node: LayoutNode, parent: number): void {
   for (const child of node.children) collect(child, index)
 }
 
+/** Sets the `grid` of every node the last call laid out as a grid, from `write_grid` in `src/lib.rs`. */
+function readGrids(): void {
+  const values = new Float32Array(wasm.memory.buffer, wasm.grids(), wasm.grids_len())
+  let at = 0
+  const next = (): number => values[at++]
+  const readCounts = () => ({
+    negativeImplicitTracks: next(),
+    explicitTracks: next(),
+    positiveImplicitTracks: next()
+  })
+  const readTracks = (counts: ReturnType<typeof readCounts>): GridTracks => {
+    const { negativeImplicitTracks, explicitTracks, positiveImplicitTracks } = counts
+    const length = negativeImplicitTracks + explicitTracks + positiveImplicitTracks
+    return {
+      ...counts,
+      positions: Array.from({ length }, () => ({ start: next(), end: next() }))
+    }
+  }
+  while (at < values.length) {
+    const node = order[next()]
+    const rowCounts = readCounts()
+    const columnCounts = readCounts()
+    const itemCount = next()
+    const rows = readTracks(rowCounts)
+    const columns = readTracks(columnCounts)
+    // Taffy lists the items in the order of their nodes, without naming them.
+    const placed = node.children.filter(
+      ({ style }) => style.display !== 'none' && style.position !== 'absolute'
+    )
+    if (placed.length !== itemCount)
+      throw new Error(`Taffy placed ${itemCount} grid items of ${placed.length}`)
+    const items = placed.map((child) => ({
+      node: child,
+      rowStart: next(),
+      rowEnd: next(),
+      columnStart: next(),
+      columnEnd: next()
+    }))
+    node.grid = { rows, columns, items }
+  }
+}
+
 /**
  * Lays out the tree under `root` in the available width and height (max-content where left out)
- * and sets every node's `layout`.
+ * and sets every node's `layout`, and with `grids` the `grid` of every grid.
  */
 export function computeLayout(
   root: LayoutNode,
-  available: { width?: number; height?: number } = {}
+  available: { width?: number; height?: number } = {},
+  report: { grids?: boolean } = {}
 ): void {
   // The buffers and node order are shared: a measure function cannot lay out another tree.
   if (measuring.length > 0) throw new Error('computeLayout cannot run inside a measure function')
@@ -453,7 +539,8 @@ export function computeLayout(
       tracksPtr,
       tracks.length / 2,
       available.width ?? Number.NaN,
-      available.height ?? Number.NaN
+      available.height ?? Number.NaN,
+      report.grids ? 1 : 0
     )
   } catch (error) {
     // A trap leaves the stack pointer where the trapping frame had it; later calls need it back.
@@ -478,5 +565,7 @@ export function computeLayout(
       width: boxes[at + 2],
       height: boxes[at + 3]
     }
+    order[i].grid = null
   }
+  if (report.grids) readGrids()
 }

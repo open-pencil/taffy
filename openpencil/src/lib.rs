@@ -12,7 +12,7 @@ use taffy::prelude::*;
 use taffy::style::Direction;
 use taffy::style_helpers::{line, span};
 use taffy::tree::Baselines;
-use taffy::{Overflow, Point};
+use taffy::{DetailedGridInfo, DetailedGridTracksInfo, DetailedLayoutInfo, Overflow, Point};
 
 /// The record's fields, one f32 each; a length is a value followed by its unit.
 mod field {
@@ -91,6 +91,7 @@ unsafe extern "C" {
 
 thread_local! {
     static OUTPUT: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+    static GRIDS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
 static mut MEASURE_RESULT: [f32; 2] = [0.0; 2];
 
@@ -270,9 +271,43 @@ fn space_kind(available: AvailableSpace) -> (f32, f32) {
     }
 }
 
+/// Appends the grid Taffy laid node `index` out with: the index; the leading implicit, explicit, and
+/// trailing implicit track counts of its rows, then of its columns; the number of items; each row's
+/// and then each column's start and end; and each item's row start and end and column start and end
+/// lines.
+fn write_grid(out: &mut Vec<f32>, index: usize, grid: &DetailedGridInfo) {
+    let counts = |tracks: &DetailedGridTracksInfo| {
+        [tracks.negative_implicit_tracks, tracks.explicit_tracks, tracks.positive_implicit_tracks].map(f32::from)
+    };
+    out.push(index as f32);
+    out.extend(counts(&grid.rows));
+    out.extend(counts(&grid.columns));
+    out.push(grid.items.len() as f32);
+    for track in grid.rows.positions.iter().chain(&grid.columns.positions) {
+        out.extend([track.start, track.end]);
+    }
+    for item in &grid.items {
+        out.extend([item.row_start, item.row_end, item.column_start, item.column_end].map(f32::from));
+    }
+}
+
+/// The grids of the last `compute` that asked for them, one after another as `write_grid` lays
+/// them out, in record order.
+#[unsafe(no_mangle)]
+pub extern "C" fn grids() -> *const f32 {
+    GRIDS.with_borrow(|grids| grids.as_ptr())
+}
+
+/// How many floats `grids` holds.
+#[unsafe(no_mangle)]
+pub extern "C" fn grids_len() -> usize {
+    GRIDS.with_borrow(Vec::len)
+}
+
 /// Lays out `count` records (the root first, each parent before its children) in the available
 /// width and height (NaN for max-content), and returns a pointer to `count * 4` floats: each
-/// node's left and top within its parent's border box, its width, and its height, unrounded.
+/// node's left and top within its parent's border box, its width, and its height, unrounded. With
+/// `report_grids`, `grids` then holds the tracks and items of every grid.
 ///
 /// # Safety
 /// `records` must hold `count * field::STRIDE` floats and `tracks` `track_count * 2`.
@@ -284,6 +319,7 @@ pub unsafe extern "C" fn compute(
     track_count: usize,
     available_width: f32,
     available_height: f32,
+    report_grids: bool,
 ) -> *const f32 {
     let records = unsafe { std::slice::from_raw_parts(records, count * field::STRIDE) };
     let all_tracks: &[f32] =
@@ -355,6 +391,16 @@ pub unsafe extern "C" fn compute(
     })
     .expect("a laid out tree");
 
+    GRIDS.with_borrow_mut(|out| {
+        out.clear();
+        if report_grids {
+            for (index, id) in ids.iter().enumerate() {
+                if let DetailedLayoutInfo::Grid(grid) = tree.detailed_layout_info(*id) {
+                    write_grid(out, index, grid);
+                }
+            }
+        }
+    });
     OUTPUT.with_borrow_mut(|out| {
         out.clear();
         for id in &ids {
